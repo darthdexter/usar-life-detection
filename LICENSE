@@ -1,0 +1,24 @@
+This repository uses two licenses, matching the two kinds of content in it.
+
+## Software (firmware, logging/decision-protocol code, scripts)
+
+Licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
+You may copy, modify, and redistribute this software under the same license.
+There is no warranty, to the extent permitted by law.
+
+Full legal text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+## Hardware designs (once any exist — schematics, enclosures, BOMs)
+
+Licensed under the CERN Open Hardware Licence Version 2 - Strongly
+Reciprocal (CERN-OHL-S-2.0). Designs and modifications must be shared under
+the same license.
+
+Full legal text: https://ohwr.org/cern_ohl_s_v2.txt
+
+## Documentation (this repo's docs/ folder)
+
+Licensed under Creative Commons Attribution-ShareAlike 4.0 International
+(CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Copyright (c) 2026 Communitech contributors.

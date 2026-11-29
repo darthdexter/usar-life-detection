@@ -1,0 +1,71 @@
+# Acoustic Detection
+
+## Hypothesis
+
+A cheap, coupled acoustic listening kit plus a disciplined, guided search
+protocol gets most of the value of expensive professional seismic/acoustic
+life-detection equipment, at a fraction of the cost and deployable by
+regular first responders rather than only specialist USAR teams.
+
+## What the biomimetic pass changed
+
+Initial design treated this as a classification problem (train a model to
+recognize human sounds under noise). A deeper pass studying predatory
+burrowing animals (Namib golden mole, blind mole-rat, horned desert viper,
+sandpipers, trapdoor spiders) surfaced three points that changed the
+center of gravity of the design:
+
+1. **Coupling beats sensitivity.** Every one of these animals presses its
+   body against the ground to listen. A cheap sensor firmly coupled to
+   rebar or a slab beats a good microphone in open air.
+2. **Probe actively, don't just listen.** Thump-and-read-the-echo (viper,
+   mole-rat head-drumming) opens a path to finding silent, unconscious
+   victims and survivable voids — something passive listening can't do.
+3. **Search the habitat before the prey.** Prioritize structurally likely
+   void locations before listening everywhere equally.
+
+**Conclusion: the AI classifier is one part of the system, not the center
+of it.** Investment should go first into coordination, geometry (which
+locations get checked and in what order), and shared search memory across
+multiple listening stations — the "chorus-stigmergy" design draws on
+chorusing frogs, ant stigmergy, and Bayesian search theory for this layer.
+
+## Proposed solutions, in build order
+
+- **S1 — Coupled listening kit + guided protocol (MVP).** Cheap, ruggedized
+  contact microphones, a paper or app-based decision card, and a strict
+  protocol (rescuers step back during a scan; any nearby motion including
+  the operator's own breathing swamps the signal).
+- **S2 — Viper-bar bearing tool.** Two-point bearing from arrival-time
+  differences, modeled on horned-viper jaw stereo bearing, for coarse
+  directional localization without a full array.
+- **S3 — Quorum decision protocol + logging (recommended starting point).**
+  Requires no hardware. Formalizes an evidence vocabulary with blind-
+  confirmation rules, weighted voting across sectors/modalities that
+  accounts for shared failure modes, and a live Priority/Possible/
+  No-detection board. **A working offline HTML logger implementing this
+  (`bitacora-s3-offline.html`) exists from earlier design work and should
+  be recovered and added to this repo** — it records readings by sector
+  and modality, calculates weighted votes, and exports CSV.
+- **S4 — Thump-mapping for survivable voids (research track, not MVP).**
+  Active probing to rank voids by survivability, framed as requiring
+  structural engineers and USAR partners from the start — genuinely novel
+  but unvalidated in real rubble.
+
+## Required before any field use
+
+1. Institutional partner secured (Protección Civil, Cruz Roja, or a named
+   volunteer brigade such as the Topos) — this gates everything below it.
+2. Evidence vocabulary and blind-confirmation rules defined and agreed with
+   that partner.
+3. Drill tests against defined pass/kill metrics, not real survivors, before
+   any claim of effectiveness.
+4. Publishing on Communitech only with practitioner co-authorship, per the
+   practitioner-gating rule.
+
+## Open questions
+
+- The S3 logger app and S1 build-guide draft exist from prior design
+  sessions but need to be located/recreated and committed here.
+- No real-world drill or validation data exists yet.
+- An institutional partner has not yet been contacted.
