@@ -92,6 +92,18 @@ está desconectado — el aviso de estado en la parte superior lo indica
   central mientras el proceso siga vivo — respáldalo (copiarlo a otro medio)
   al terminar el turno, antes de cerrar la app.
 
+## Cuántos dispositivos caben
+
+El hotspot del teléfono central normalmente acepta entre 8 y 10
+dispositivos (límite del propio Android/fabricante, no de esta app). El
+servidor además aplica su propio límite de software (10 por defecto) y
+reserva 3 espacios aparte para una futura red de varios nodos centrales —
+ver [`docs/arquitectura-red.md`](./arquitectura-red.md) para el detalle y
+cómo ajustar esos números (`MAX_DISPOSITIVOS`, `RESERVA_MAESTROS`). Si el
+nodo está lleno, cada dispositivo lo ve en un aviso y sigue guardando sus
+lecturas/mensajes/fotos localmente hasta que haya espacio — no se pierde
+nada, solo se retrasa la sincronización.
+
 ## Recordatorio de las reglas del repo
 
 Esta herramienta sigue siendo practitioner-gated: nunca produce un

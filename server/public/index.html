@@ -61,6 +61,29 @@
   .empty{color:var(--muted); font-size:0.85rem; text-align:center; padding:16px;}
   .actions-row{display:flex; gap:8px; flex-wrap:wrap;}
   .actions-row > *{width:auto; flex:none;}
+
+  .msg-aviso{background:rgba(229,72,77,0.15); border:1px solid var(--priority); padding:8px 10px; border-radius:8px; margin-bottom:6px; font-size:0.85rem;}
+  .msg-chat{padding:6px 0; border-bottom:1px solid var(--border); font-size:0.85rem;}
+  .msg-remitente{font-weight:600; color:var(--accent);}
+  .msg-hora{color:var(--muted); font-size:0.72rem; margin-left:6px;}
+  .msg-list{max-height:260px; overflow-y:auto; margin-bottom:4px;}
+  .chat-input-row{display:flex; gap:8px; margin-top:10px; align-items:stretch;}
+  .chat-input-row input{flex:1;}
+  .chat-input-row button{width:auto; flex:none;}
+  .tipo-toggle{display:flex; gap:6px; margin-top:8px;}
+  .tipo-toggle button{width:auto; flex:1; padding:6px; font-size:0.8rem;}
+  .tipo-toggle button.activo{background:var(--accent); color:#06121f; border-color:var(--accent);}
+
+  .gallery{display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px;}
+  .foto-card{border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--panel2); cursor:pointer;}
+  .foto-card img{width:100%; height:90px; object-fit:cover; display:block;}
+  .foto-meta{padding:6px; font-size:0.7rem; color:var(--muted);}
+  .foto-meta strong{color:var(--text);}
+  .preview-box{margin-top:10px; display:none;}
+  .preview-box img{max-width:200px; border-radius:8px; border:1px solid var(--border); display:block;}
+  .ubicacion-estado{font-size:0.78rem; margin-top:6px;}
+  .ubicacion-estado.ok{color:var(--ok);}
+  .ubicacion-estado.warn{color:var(--warn);}
 </style>
 </head>
 <body>
@@ -71,6 +94,12 @@
 <div id="estado" class="status-bar warn">
   <span class="dot"></span>
   <span id="estado-texto">Conectando con el nodo central…</span>
+</div>
+<div id="estado-red" class="small" style="margin-top:-10px; margin-bottom:16px;"></div>
+
+<div class="panel" style="padding:10px 14px;">
+  <label style="margin-top:0;">Tu identificador (iniciales) — se usa en lecturas, chat y fotos</label>
+  <input id="mi-id" placeholder="Ej. DX" oninput="guardarMiId()">
 </div>
 
 <div class="warning">
@@ -131,6 +160,64 @@
 </div>
 
 <div class="panel">
+  <h2>Mensajes</h2>
+  <div class="tipo-toggle">
+    <button id="btn-tipo-mensaje" class="activo" onclick="elegirTipoMensaje('mensaje')">Chat</button>
+    <button id="btn-tipo-aviso" onclick="elegirTipoMensaje('aviso')">Aviso (destacado)</button>
+  </div>
+  <div id="msg-list" class="msg-list" style="margin-top:10px;"></div>
+  <div class="chat-input-row">
+    <input id="f-msg-texto" placeholder="Escribe un mensaje…" onkeydown="if(event.key==='Enter') enviarMensaje()">
+    <button class="primary" style="margin-top:0;" onclick="enviarMensaje()">Enviar</button>
+  </div>
+  <div id="msg-pendientes-aviso" class="small" style="margin-top:6px; display:none;"></div>
+</div>
+
+<div class="panel">
+  <h2>Fotos</h2>
+  <div class="row">
+    <div>
+      <label>Sector</label>
+      <input id="foto-sector" placeholder="Ej. A1">
+    </div>
+    <div>
+      <label>Modalidad relacionada</label>
+      <select id="foto-modalidad">
+        <option value="golpeteo">Golpeteo</option>
+        <option value="voz">Voz / grito</option>
+        <option value="respiracion">Respiración</option>
+        <option value="perro">Marca de perro</option>
+        <option value="otro">Otro</option>
+      </select>
+    </div>
+  </div>
+  <label>Nota / descripción</label>
+  <input id="foto-nota" placeholder="Ej. Grieta en muro norte">
+  <div class="row">
+    <div>
+      <label>Calidad / tamaño</label>
+      <select id="foto-calidad">
+        <option value="alta">Alta (más grande, más definición)</option>
+        <option value="media" selected>Media (recomendada)</option>
+        <option value="baja">Baja (más pequeña, para señal débil)</option>
+      </select>
+    </div>
+    <div>
+      <label>Tomar / elegir foto</label>
+      <input id="foto-input" type="file" accept="image/*" capture="environment" onchange="prepararFoto()">
+    </div>
+  </div>
+  <div id="foto-ubicacion-estado" class="ubicacion-estado warn">Esperando ubicación…</div>
+  <div id="foto-preview" class="preview-box">
+    <img id="foto-preview-img" alt="Vista previa">
+    <div id="foto-preview-info" class="small"></div>
+    <button class="primary" onclick="subirFoto()">Subir al nodo central</button>
+  </div>
+  <h2 style="margin-top:18px;">Galería (nodo central)</h2>
+  <div id="galeria" class="gallery"></div>
+</div>
+
+<div class="panel">
   <div class="actions-row">
     <button class="secondary" onclick="window.open('/api/export.csv','_blank')">
       Exportar CSV (datos del nodo central)
@@ -139,17 +226,97 @@
   </div>
 </div>
 
+<script src="/exif-writer.js"></script>
 <script>
 // --- Configuración ---
 const COLA_KEY = 'bitacora-s3-cola-pendiente';
+const MI_ID_KEY = 'bitacora-s3-mi-id';
+const COLA_MSG_KEY = 'bitacora-s3-cola-mensajes';
 const INTERVALO_POLL_MS = 3000;
 const INTERVALO_SYNC_MS = 4000;
+const INTERVALO_MSG_MS = 3000;
+const INTERVALO_GALERIA_MS = 6000;
+const INTERVALO_PRESENCIA_MS = 30000; // bien por debajo del TTL de 90s del servidor
 const TIMEOUT_FETCH_MS = 2500;
+const MI_DEVICE_ID_KEY = 'bitacora-s3-device-id';
 
 let cola = cargarCola();
 let ultimoTablero = null;
 let ultimoTableroTs = null;
 let conectado = false;
+
+let tipoMensajeActual = 'mensaje';
+let ultimoIdMensaje = 0;
+let mensajesVistos = [];
+let colaMensajes = cargarColaMensajes();
+
+// --- Identificador persistente (se reutiliza en lecturas, chat y fotos) ---
+function cargarMiId(){
+  try{ return localStorage.getItem(MI_ID_KEY) || ''; }catch(e){ return ''; }
+}
+function guardarMiId(){
+  const valor = document.getElementById('mi-id').value.trim();
+  try{ localStorage.setItem(MI_ID_KEY, valor); }catch(e){ /* sigue funcionando sin persistir */ }
+  // Rellena los demás campos de observador/remitente si están vacíos, para no
+  // tener que escribirlo tres veces.
+  const observador = document.getElementById('f-observador');
+  if(observador && !observador.value.trim()) observador.value = valor;
+}
+(function inicializarMiId(){
+  const valor = cargarMiId();
+  document.getElementById('mi-id').value = valor;
+  if(valor){
+    const observador = document.getElementById('f-observador');
+    if(observador && !observador.value.trim()) observador.value = valor;
+  }
+})();
+
+// --- Registro de presencia (cuenta de dispositivos conectados / límite) ---
+// Id de dispositivo aleatorio y persistente, DISTINTO del identificador de
+// iniciales — dos personas pueden compartir iniciales, pero cada navegador
+// necesita su propia "silla" en el registro de presencia del servidor.
+function idDeDispositivo(){
+  try{
+    let id = localStorage.getItem(MI_DEVICE_ID_KEY);
+    if(!id){
+      id = 'disp-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem(MI_DEVICE_ID_KEY, id);
+    }
+    return id;
+  }catch(e){
+    // sin localStorage: generamos uno nuevo cada carga de página (se verá
+    // como un dispositivo distinto cada vez, pero la app sigue funcionando)
+    return 'disp-temp-' + Math.random().toString(36).slice(2, 10);
+  }
+}
+const miDeviceId = idDeDispositivo();
+
+async function registrarPresencia(){
+  try{
+    const resp = await fetchConTimeout('/api/presencia', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({id: miDeviceId, tipo: 'dispositivo'})
+    });
+    const datos = await resp.json().catch(() => null);
+    if(!resp.ok){
+      renderEstadoRed(datos, resp.status === 503 ? (datos && datos.error) : 'Error al registrar presencia');
+      return;
+    }
+    renderEstadoRed(datos, null);
+  }catch(e){
+    // sin conexión: no sobreescribimos el último estado de red conocido
+  }
+}
+
+function renderEstadoRed(datos, errorSala){
+  const el = document.getElementById('estado-red');
+  if(!datos){ el.textContent = ''; return; }
+  const d = datos.dispositivos, m = datos.servidores_maestros;
+  let texto = `Dispositivos: ${d.conectados}/${d.maximo} · Espacios reservados para servidores maestros: ${m.conectados}/${m.reservados}`;
+  if(errorSala) texto = `⚠ ${errorSala} — tus datos se siguen guardando localmente y se sincronizan en cuanto haya espacio.`;
+  el.textContent = texto;
+}
 
 function cargarCola(){
   try{
@@ -292,6 +459,303 @@ function escapeHtml(str){
   return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// =======================================================================
+// Mensajería: avisos (broadcast) y chat — sin terceros, todo vía el nodo
+// central. Mismo patrón de polling con timeout corto que el tablero.
+// =======================================================================
+
+function cargarColaMensajes(){
+  try{
+    const raw = localStorage.getItem(COLA_MSG_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){ return []; }
+}
+function guardarColaMensajes(){
+  try{ localStorage.setItem(COLA_MSG_KEY, JSON.stringify(colaMensajes)); }
+  catch(e){ /* la cola vive solo en memoria de esta sesión */ }
+}
+
+function elegirTipoMensaje(tipo){
+  tipoMensajeActual = tipo;
+  document.getElementById('btn-tipo-mensaje').classList.toggle('activo', tipo === 'mensaje');
+  document.getElementById('btn-tipo-aviso').classList.toggle('activo', tipo === 'aviso');
+}
+
+function enviarMensaje(){
+  const texto = document.getElementById('f-msg-texto').value.trim();
+  const remitente = (document.getElementById('mi-id').value || '').trim();
+  if(!texto){ return; }
+  if(!remitente){ alert('Pon tu identificador (iniciales) arriba antes de escribir.'); return; }
+
+  colaMensajes.push({tipo: tipoMensajeActual, remitente, texto, ts: Date.now()});
+  guardarColaMensajes();
+  document.getElementById('f-msg-texto').value = '';
+  renderMensajesPendientes();
+  sincronizarMensajes();
+}
+
+async function sincronizarMensajes(){
+  if(colaMensajes.length === 0) return;
+  // Se envían uno por uno (en vez de en lote) para que, si se corta la
+  // conexión a mitad de una ráfaga, los que sí llegaron no se reintenten
+  // duplicados — simplemente se quedan en la cola los que faltan.
+  const restantes = [];
+  for(const m of colaMensajes){
+    try{
+      const resp = await fetchConTimeout('/api/mensajes', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(m)
+      });
+      if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    }catch(e){
+      restantes.push(m);
+    }
+  }
+  colaMensajes = restantes;
+  guardarColaMensajes();
+  renderMensajesPendientes();
+}
+
+async function actualizarMensajes(){
+  try{
+    const resp = await fetchConTimeout(`/api/mensajes?desde=${ultimoIdMensaje}`);
+    if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    const datos = await resp.json();
+    if(datos.mensajes && datos.mensajes.length > 0){
+      mensajesVistos = mensajesVistos.concat(datos.mensajes).slice(-200); // no crecer sin límite
+      ultimoIdMensaje = datos.ultimo_id;
+      renderMensajes();
+    }
+  }catch(e){
+    // Sin conexión: no es un error nuevo que mostrar, el estado ya lo refleja
+    // el indicador del tablero. El chat simplemente no se actualiza este ciclo.
+  }
+}
+
+function renderMensajes(){
+  const lista = document.getElementById('msg-list');
+  if(mensajesVistos.length === 0){
+    lista.innerHTML = '<div class="empty">Sin mensajes todavía.</div>';
+    return;
+  }
+  const estabaAlFinal = lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 20;
+  lista.innerHTML = mensajesVistos.map(m => {
+    if(m.tipo === 'aviso'){
+      return `<div class="msg-aviso"><span class="msg-remitente">${escapeHtml(m.remitente)}</span>
+        <span class="msg-hora">${new Date(m.ts).toLocaleTimeString()}</span><br>${escapeHtml(m.texto)}</div>`;
+    }
+    return `<div class="msg-chat"><span class="msg-remitente">${escapeHtml(m.remitente)}</span>
+      <span class="msg-hora">${new Date(m.ts).toLocaleTimeString()}</span><br>${escapeHtml(m.texto)}</div>`;
+  }).join('');
+  if(estabaAlFinal) lista.scrollTop = lista.scrollHeight;
+}
+
+function renderMensajesPendientes(){
+  const aviso = document.getElementById('msg-pendientes-aviso');
+  if(colaMensajes.length === 0){ aviso.style.display = 'none'; return; }
+  aviso.style.display = 'block';
+  aviso.textContent = `${colaMensajes.length} mensaje(s) pendiente(s) de enviar al nodo central.`;
+}
+
+// =======================================================================
+// Fotos: captura + compresión + EXIF/XMP/IPTC (ver exif-writer.js) + galería
+// =======================================================================
+
+const PRESETS_CALIDAD = {
+  alta:  {maxDim: 2560, calidad: 0.88},
+  media: {maxDim: 1920, calidad: 0.80},
+  baja:  {maxDim: 1280, calidad: 0.65},
+};
+
+let ubicacionActual = null; // {lat, lon, precision_m} o null si no disponible
+let fotoPreparada = null;   // {blob, nombre, sector, modalidad, observador, nota, lat, lon, precision_m, ts}
+
+function obtenerUbicacion(){
+  const estadoEl = document.getElementById('foto-ubicacion-estado');
+  if(!('geolocation' in navigator)){
+    estadoEl.className = 'ubicacion-estado warn';
+    estadoEl.textContent = 'Este navegador no soporta geolocalización — la foto se subirá sin coordenadas.';
+    return;
+  }
+  estadoEl.className = 'ubicacion-estado warn';
+  estadoEl.textContent = 'Obteniendo ubicación…';
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      ubicacionActual = {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        precision_m: pos.coords.accuracy,
+      };
+      estadoEl.className = 'ubicacion-estado ok';
+      estadoEl.textContent = `Ubicación lista (±${Math.round(pos.coords.accuracy)} m).`;
+    },
+    (err) => {
+      ubicacionActual = null;
+      estadoEl.className = 'ubicacion-estado warn';
+      estadoEl.textContent = 'Sin ubicación disponible (permiso denegado o sin señal GPS) — la foto se subirá sin coordenadas.';
+    },
+    {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000}
+  );
+}
+
+async function prepararFoto(){
+  const input = document.getElementById('foto-input');
+  const archivo = input.files && input.files[0];
+  if(!archivo) return;
+
+  const sector = document.getElementById('foto-sector').value.trim();
+  const modalidad = document.getElementById('foto-modalidad').value;
+  const observador = (document.getElementById('mi-id').value || '').trim();
+  const nota = document.getElementById('foto-nota').value.trim();
+
+  if(!sector){ alert('Pon el sector antes de tomar la foto.'); input.value = ''; return; }
+  if(!observador){ alert('Pon tu identificador (iniciales) arriba antes de tomar la foto.'); input.value = ''; return; }
+
+  const preset = PRESETS_CALIDAD[document.getElementById('foto-calidad').value] || PRESETS_CALIDAD.media;
+  const ahora = new Date();
+
+  try{
+    const bitmap = await crearBitmapOrientado(archivo);
+    const {ancho, alto} = calcularDimensiones(bitmap.width, bitmap.height, preset.maxDim);
+    const canvas = document.createElement('canvas');
+    canvas.width = ancho; canvas.height = alto;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, ancho, alto);
+
+    const blobComprimido = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', preset.calidad));
+    const bytesComprimidos = new Uint8Array(await blobComprimido.arrayBuffer());
+
+    const bytesFinal = ExifWriter.inyectarMetadatos(bytesComprimidos, {
+      lat: ubicacionActual ? ubicacionActual.lat : null,
+      lon: ubicacionActual ? ubicacionActual.lon : null,
+      altitud: null,
+      precisionM: ubicacionActual ? ubicacionActual.precision_m : null,
+      fechaHoraLocal: ahora,
+      fechaHoraUTC: ahora,
+      sector, observador, nota, modalidad,
+      lecturaId: '',
+    });
+
+    const blobFinal = new Blob([bytesFinal], {type:'image/jpeg'});
+    fotoPreparada = {
+      blob: blobFinal, sector, modalidad, observador, nota,
+      lat: ubicacionActual ? ubicacionActual.lat : null,
+      lon: ubicacionActual ? ubicacionActual.lon : null,
+      precision_m: ubicacionActual ? ubicacionActual.precision_m : null,
+      ts: ahora.getTime(),
+    };
+
+    const url = URL.createObjectURL(blobFinal);
+    document.getElementById('foto-preview-img').src = url;
+    const kbOriginal = Math.round(archivo.size/1024);
+    const kbFinal = Math.round(blobFinal.size/1024);
+    document.getElementById('foto-preview-info').textContent =
+      `${kbOriginal} KB → ${kbFinal} KB (${ancho}×${alto}px)` +
+      (ubicacionActual ? ' · con ubicación' : ' · sin ubicación');
+    document.getElementById('foto-preview').style.display = 'block';
+  }catch(e){
+    alert('No se pudo procesar la foto: ' + e.message);
+  }
+}
+
+function crearBitmapOrientado(archivo){
+  // createImageBitmap con imageOrientation:'from-image' aplica la rotación
+  // EXIF original automáticamente (soportado en Chrome/Firefox/Android
+  // modernos). Si el navegador no lo soporta, caemos a <img> sin corrección
+  // de orientación — la foto podría salir rotada en ese caso.
+  if('createImageBitmap' in window){
+    return createImageBitmap(archivo, {imageOrientation: 'from-image'}).catch(
+      () => createImageBitmap(archivo)
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = URL.createObjectURL(archivo);
+  });
+}
+
+function calcularDimensiones(anchoOriginal, altoOriginal, maxDim){
+  const escala = Math.min(1, maxDim / Math.max(anchoOriginal, altoOriginal));
+  return {
+    ancho: Math.max(1, Math.round(anchoOriginal * escala)),
+    alto: Math.max(1, Math.round(altoOriginal * escala)),
+  };
+}
+
+async function subirFoto(){
+  if(!fotoPreparada) return;
+  const infoEl = document.getElementById('foto-preview-info');
+  infoEl.textContent = 'Subiendo…';
+  try{
+    const base64 = await blobABase64(fotoPreparada.blob);
+    const resp = await fetchConTimeout('/api/fotos', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        sector: fotoPreparada.sector,
+        modalidad: fotoPreparada.modalidad,
+        observador: fotoPreparada.observador,
+        nota: fotoPreparada.nota,
+        lat: fotoPreparada.lat,
+        lon: fotoPreparada.lon,
+        precision_m: fotoPreparada.precision_m,
+        ts: fotoPreparada.ts,
+        imagen_base64: base64,
+      }),
+    }, 15000); // las fotos pesan más que una lectura — más margen de tiempo
+    if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    infoEl.textContent = 'Subida al nodo central.';
+    document.getElementById('foto-input').value = '';
+    fotoPreparada = null;
+    setTimeout(() => { document.getElementById('foto-preview').style.display = 'none'; }, 1500);
+    actualizarGaleria();
+  }catch(e){
+    infoEl.textContent = 'Sin conexión al nodo central — no se pudo subir. Reintenta cuando haya señal (la foto queda en la vista previa).';
+  }
+}
+
+function blobABase64(blob){
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(lector.result.split(',')[1]);
+    lector.onerror = reject;
+    lector.readAsDataURL(blob);
+  });
+}
+
+async function actualizarGaleria(){
+  try{
+    const resp = await fetchConTimeout('/api/fotos');
+    if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    const fotos = await resp.json();
+    renderGaleria(fotos);
+  }catch(e){
+    // sin conexión: se deja la última galería conocida en pantalla
+  }
+}
+
+function renderGaleria(fotos){
+  const galeria = document.getElementById('galeria');
+  if(!fotos || fotos.length === 0){
+    galeria.innerHTML = '<div class="empty">Sin fotos en el nodo central todavía.</div>';
+    return;
+  }
+  const ordenadas = [...fotos].sort((a,b) => b.ts - a.ts);
+  galeria.innerHTML = ordenadas.map(f => `
+    <div class="foto-card" onclick="window.open('/api/fotos/${f.id}','_blank')">
+      <img src="/api/fotos/${f.id}" loading="lazy" alt="Foto sector ${escapeHtml(f.sector)}">
+      <div class="foto-meta">
+        <strong>${escapeHtml(f.sector)}</strong><br>
+        ${escapeHtml(f.observador)} · ${new Date(f.ts).toLocaleTimeString()}
+        ${f.lat !== null ? ' · 📍' : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
 // Ciclo de sincronización y refresco del tablero. Se usa polling simple en
 // vez de WebSockets a propósito: sobre un hotspot con interferencia y
 // reconexiones frecuentes, un socket abierto se cae y hay que detectarlo y
@@ -299,10 +763,20 @@ function escapeHtml(str){
 // segundos es más simple de razonar y falla de forma más predecible.
 setInterval(sincronizarCola, INTERVALO_SYNC_MS);
 setInterval(actualizarTablero, INTERVALO_POLL_MS);
+setInterval(sincronizarMensajes, INTERVALO_SYNC_MS);
+setInterval(actualizarMensajes, INTERVALO_MSG_MS);
+setInterval(actualizarGaleria, INTERVALO_GALERIA_MS);
+setInterval(registrarPresencia, INTERVALO_PRESENCIA_MS);
 
 renderPendientes();
+renderMensajesPendientes();
 actualizarTablero();
 sincronizarCola();
+actualizarMensajes();
+sincronizarMensajes();
+actualizarGaleria();
+registrarPresencia();
+obtenerUbicacion();
 </script>
 
 </body>

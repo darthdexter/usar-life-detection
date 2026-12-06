@@ -61,6 +61,26 @@ chorusing frogs, ant stigmergy, and Bayesian search theory for this layer.
   **The weights and thresholds in both are the same reasoned starting
   point, not a validated standard — they need review and tuning with the
   institutional partner during drill testing, before any real use.**
+
+  The multi-device version (`server/`) also includes, beyond the shared
+  board:
+  - **Broadcast + chat**, so responders can send a highlighted alert
+    ("evacuate sector B") or a normal message to everyone connected,
+    without depending on any third-party app or internet access — it's
+    the same local hub, same polling pattern.
+  - **Geotagged photo capture.** Each device can take or pick a photo;
+    the app reads the device's own GPS at that moment (more reliable
+    than depending on whatever GPS the phone's camera app may or may not
+    have embedded), compresses it client-side, and writes its own
+    minimal EXIF (GPS + orientation), XMP (coordinates + sector/
+    observer/note) and IPTC (caption/keywords/byline — IPTC has no
+    standard GPS field, so coordinates live in EXIF/XMP and IPTC carries
+    only text context) before uploading — see
+    `server/public/exif-writer.js`.
+  - **Device-count limit and a reserved sub-range for future multi-hub
+    networking** — see [`docs/arquitectura-red.md`](./arquitectura-red.md).
+    The actual hub-to-hub data sync is *not yet built*, only the reserved
+    capacity for it.
 - **S4 — Thump-mapping for survivable voids (research track, not MVP).**
   Active probing to rank voids by survivability, framed as requiring
   structural engineers and USAR partners from the start — genuinely novel
