@@ -25,7 +25,26 @@ const DATA_FILE = path.join(DATA_DIR, 'lecturas.json');
 const MENSAJES_FILE = path.join(DATA_DIR, 'mensajes.json');
 const FOTOS_DIR = path.join(DATA_DIR, 'fotos');
 const FOTOS_INDICE_FILE = path.join(DATA_DIR, 'fotos.json');
+const NODO_ID_FILE = path.join(DATA_DIR, 'nodo-id.txt');
+const PEERS_FILE = path.join(DATA_DIR, 'peers.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+
+// --- Identidad del nodo y sincronización con otros nodos (ver docs/arquitectura-red.md) ---
+// Cada nodo central tiene un id propio y persistente (sobrevive reinicios),
+// para que una lectura/mensaje/foto se pueda identificar de forma única
+// entre varios nodos como (origen, id_origen) — así dos nodos se pueden
+// sincronizar sin duplicar datos ni pisarse los contadores internos.
+function obtenerNodoId() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(NODO_ID_FILE)) return fs.readFileSync(NODO_ID_FILE, 'utf8').trim();
+  const id = 'nodo-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36);
+  fs.writeFileSync(NODO_ID_FILE, id);
+  return id;
+}
+const NODO_ID = obtenerNodoId();
+
+const INTERVALO_SYNC_PEERS_MS = 20000;
+const TIMEOUT_SYNC_MS = 6000; // los peers pueden estar al otro lado de un hotspot con interferencia
 
 // Límite del cuerpo de una solicitud. Las fotos van en base64 dentro de un
 // JSON (ver /api/fotos más abajo): una foto comprimida a ~1-1.5 MB pesa
@@ -92,6 +111,134 @@ function asegurarAlmacenamiento() {
   if (!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, '[]');
   if (!fs.existsSync(MENSAJES_FILE)) fs.writeFileSync(MENSAJES_FILE, '[]');
   if (!fs.existsSync(FOTOS_INDICE_FILE)) fs.writeFileSync(FOTOS_INDICE_FILE, '[]');
+  if (!fs.existsSync(PEERS_FILE)) fs.writeFileSync(PEERS_FILE, '[]');
+}
+
+function leerPeers() {
+  return leerJSONSeguro(PEERS_FILE);
+}
+
+function guardarPeers(peers) {
+  guardarJSON(PEERS_FILE, peers);
+}
+
+// Clave de identidad entre nodos: (origen, id_origen). Un registro creado
+// localmente tiene origen=NODO_ID e id_origen=su propio id local; uno
+// importado de un peer conserva el origen/id_origen de donde se originó,
+// aunque pase por varios nodos intermedios (reexportación multi-salto).
+function yaExiste(lista, origen, idOrigen) {
+  return lista.some((item) => item.origen === origen && item.id_origen === idOrigen);
+}
+
+async function fetchConTimeoutServidor(url, opciones, ms) {
+  const controlador = new AbortController();
+  const id = setTimeout(() => controlador.abort(), ms);
+  try {
+    return await fetch(url, { ...opciones, signal: controlador.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+let sincronizandoAhoraMismo = false;
+
+async function sincronizarConPeers() {
+  // Evita solapar ciclos si un peer tarda más que el intervalo entre ciclos
+  // (típico con un hotspot lento o con muchos datos acumulados).
+  if (sincronizandoAhoraMismo) return;
+  sincronizandoAhoraMismo = true;
+  try {
+    const peers = leerPeers();
+    for (const peer of peers) {
+      await sincronizarUnPeer(peer);
+    }
+  } finally {
+    sincronizandoAhoraMismo = false;
+  }
+}
+
+async function sincronizarUnPeer(peer) {
+  let remoto;
+  try {
+    const resp = await fetchConTimeoutServidor(`${peer.url}/api/sync/exportar`, {}, TIMEOUT_SYNC_MS);
+    if (!resp.ok) throw new Error(`respuesta no-ok: ${resp.status}`);
+    remoto = await resp.json();
+  } catch (e) {
+    actualizarEstadoPeer(peer.url, { ultimo_error: e.message, ultimo_error_ts: Date.now() });
+    return;
+  }
+
+  if (remoto.nodo_id === NODO_ID) {
+    // Un peer que resultó ser uno mismo (p.ej. vinculado por error con la
+    // propia IP) — no hacer nada, no marcar como error.
+    actualizarEstadoPeer(peer.url, { nodo_id_remoto: remoto.nodo_id, ultimo_ok_ts: Date.now(), ultimo_error: null });
+    return;
+  }
+
+  // Lecturas
+  const lecturas = leerLecturas();
+  let huboNuevasLecturas = false;
+  for (const l of remoto.lecturas || []) {
+    if (!l.origen || l.id_origen === undefined) continue; // datos de una versión anterior sin estos campos
+    if (l.origen === NODO_ID) continue; // es nuestro, ya lo tenemos
+    if (yaExiste(lecturas, l.origen, l.id_origen)) continue;
+    const nuevoId = siguienteId(lecturas);
+    lecturas.push({ ...l, id: nuevoId });
+    huboNuevasLecturas = true;
+  }
+  if (huboNuevasLecturas) guardarLecturas(lecturas);
+
+  // Mensajes
+  const mensajes = leerMensajes();
+  let huboNuevosMensajes = false;
+  for (const m of remoto.mensajes || []) {
+    if (!m.origen || m.id_origen === undefined) continue;
+    if (m.origen === NODO_ID) continue;
+    if (yaExiste(mensajes, m.origen, m.id_origen)) continue;
+    const nuevoId = siguienteId(mensajes);
+    mensajes.push({ ...m, id: nuevoId });
+    huboNuevosMensajes = true;
+  }
+  if (huboNuevosMensajes) guardarMensajes(mensajes);
+
+  // Fotos: el índice es JSON, pero además hay que traer los bytes de la
+  // imagen del peer (no vienen en /api/sync/exportar, que es solo metadata).
+  const indiceFotos = leerIndiceFotos();
+  let huboNuevasFotos = false;
+  for (const f of remoto.fotos || []) {
+    if (!f.origen || f.id_origen === undefined) continue;
+    if (f.origen === NODO_ID) continue;
+    if (yaExiste(indiceFotos, f.origen, f.id_origen)) continue;
+
+    let bytes;
+    try {
+      const respFoto = await fetchConTimeoutServidor(`${peer.url}/api/fotos/${f.id}`, {}, TIMEOUT_SYNC_MS);
+      if (!respFoto.ok) throw new Error(`foto ${f.id}: respuesta no-ok ${respFoto.status}`);
+      bytes = Buffer.from(await respFoto.arrayBuffer());
+    } catch (e) {
+      // Si una foto puntual falla (p.ej. se cortó a media descarga), seguimos
+      // con las demás — se reintentará en el siguiente ciclo porque seguimos
+      // sin tenerla indexada localmente.
+      continue;
+    }
+
+    const nuevoId = siguienteId(indiceFotos);
+    const nombreArchivo = `${nuevoId}.jpg`;
+    fs.writeFileSync(path.join(FOTOS_DIR, nombreArchivo), bytes);
+    indiceFotos.push({ ...f, id: nuevoId, archivo: nombreArchivo, tamano_bytes: bytes.length });
+    huboNuevasFotos = true;
+  }
+  if (huboNuevasFotos) guardarIndiceFotos(indiceFotos);
+
+  actualizarEstadoPeer(peer.url, { nodo_id_remoto: remoto.nodo_id, ultimo_ok_ts: Date.now(), ultimo_error: null });
+}
+
+function actualizarEstadoPeer(url, cambios) {
+  const peers = leerPeers();
+  const peer = peers.find((p) => p.url === url);
+  if (!peer) return; // se desvinculó mientras sincronizaba
+  Object.assign(peer, cambios);
+  guardarPeers(peers);
 }
 
 function leerJSONSeguro(archivo) {
@@ -178,7 +325,7 @@ function construirTablero(lecturas) {
 }
 
 function aCSV(lecturas) {
-  const encabezado = ['timestamp_iso', 'sector', 'modalidad', 'observador', 'confirmacion_ciega', 'nota'];
+  const encabezado = ['timestamp_iso', 'sector', 'modalidad', 'observador', 'confirmacion_ciega', 'nota', 'nodo_origen'];
   const filas = lecturas.map((l) => [
     new Date(l.ts).toISOString(),
     l.sector,
@@ -186,6 +333,7 @@ function aCSV(lecturas) {
     l.observador,
     l.ciega ? 'si' : 'no',
     (l.nota || '').replace(/"/g, '""'),
+    l.origen || NODO_ID,
   ]);
   return [encabezado.join(','), ...filas.map((f) => f.map((v) => `"${v}"`).join(','))].join('\n');
 }
@@ -287,7 +435,11 @@ const server = http.createServer((req, res) => {
       let agregadas = 0;
       for (const l of nuevas) {
         if (!validarLectura(l)) continue;
+        const id = siguienteId(lecturas);
         lecturas.push({
+          id,
+          origen: NODO_ID,
+          id_origen: id,
           sector: String(l.sector).slice(0, 80).trim(),
           modalidad: String(l.modalidad).slice(0, 40),
           observador: String(l.observador).slice(0, 40).trim(),
@@ -349,8 +501,11 @@ const server = http.createServer((req, res) => {
         return;
       }
       const mensajes = leerMensajes();
+      const id = siguienteId(mensajes);
       const nuevo = {
-        id: siguienteId(mensajes),
+        id,
+        origen: NODO_ID,
+        id_origen: id,
         tipo: entrada.tipo === 'aviso' ? 'aviso' : 'mensaje',
         remitente: String(entrada.remitente).slice(0, 40).trim(),
         texto: String(entrada.texto).slice(0, 1000).trim(),
@@ -405,6 +560,8 @@ const server = http.createServer((req, res) => {
 
       const registro = {
         id,
+        origen: NODO_ID,
+        id_origen: id,
         archivo: nombreArchivo,
         sector: String(entrada.sector || '').slice(0, 80),
         modalidad: String(entrada.modalidad || '').slice(0, 40),
@@ -503,6 +660,74 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // --- Sincronización entre nodos (federación de hubs) ---
+  // Protocolo deliberadamente simple: un nodo PULLs (hala) los datos de cada
+  // peer que tenga configurado cada INTERVALO_SYNC_PEERS_MS — mismo espíritu
+  // que el resto de esta app (polling con timeout corto, no sockets). Para
+  // sincronización bidireccional, ambos nodos deben vincularse entre sí
+  // (uno a cada lado) — ver docs/arquitectura-red.md.
+  if (req.method === 'GET' && url.pathname === '/api/sync/exportar') {
+    enviarJSON(res, 200, {
+      nodo_id: NODO_ID,
+      lecturas: leerLecturas(),
+      mensajes: leerMensajes(),
+      fotos: leerIndiceFotos(),
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/sync/peers') {
+    enviarJSON(res, 200, { nodo_id: NODO_ID, peers: leerPeers() });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sync/vincular') {
+    leerCuerpo(req, res, (body) => {
+      let entrada;
+      try {
+        entrada = JSON.parse(body);
+      } catch (e) {
+        enviarJSON(res, 400, { error: 'JSON inválido' });
+        return;
+      }
+      let base;
+      try {
+        base = new URL(entrada.url).origin;
+      } catch (e) {
+        enviarJSON(res, 400, { error: 'URL de peer inválida — usa algo como http://192.168.43.1:8080' });
+        return;
+      }
+      const peers = leerPeers();
+      if (base === `http://localhost:${PORT}` || base === `http://127.0.0.1:${PORT}`) {
+        enviarJSON(res, 400, { error: 'Un nodo no puede vincularse consigo mismo' });
+        return;
+      }
+      if (!peers.some((p) => p.url === base)) {
+        peers.push({ url: base, vinculado_ts: Date.now(), ultimo_ok_ts: null, ultimo_error: null, nodo_id_remoto: null });
+        guardarPeers(peers);
+      }
+      enviarJSON(res, 201, { ok: true, peers });
+      sincronizarConPeers(); // primer intento inmediato, no esperar al ciclo
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sync/desvincular') {
+    leerCuerpo(req, res, (body) => {
+      let entrada;
+      try {
+        entrada = JSON.parse(body);
+      } catch (e) {
+        enviarJSON(res, 400, { error: 'JSON inválido' });
+        return;
+      }
+      const peers = leerPeers().filter((p) => p.url !== entrada.url);
+      guardarPeers(peers);
+      enviarJSON(res, 200, { ok: true, peers });
+    });
+    return;
+  }
+
   if (req.method === 'GET' && url.pathname === '/exif-writer.js') {
     servirArchivoEstatico(res, path.join(PUBLIC_DIR, 'exif-writer.js'));
     return;
@@ -515,10 +740,14 @@ const server = http.createServer((req, res) => {
 asegurarAlmacenamiento();
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Bitácora S3 (nodo central) escuchando en el puerto ${PORT}, todas las interfaces.`);
+  console.log(`Id de este nodo: ${NODO_ID} (para vincular otro nodo a este, usan este nodo como peer)`);
   console.log('Otros dispositivos conectados al mismo hotspot deben abrir en su navegador:');
   console.log(`  http://<IP-de-este-telefono>:${PORT}`);
   console.log('Ver docs/termux-hotspot-setup.md para cómo encontrar esa IP.');
 });
+
+setInterval(sincronizarConPeers, INTERVALO_SYNC_PEERS_MS);
+sincronizarConPeers(); // intento inicial al arrancar, no esperar al primer intervalo
 
 process.on('SIGINT', () => {
   console.log('\nCerrando nodo central. Los datos quedaron guardados en server/data/lecturas.json');

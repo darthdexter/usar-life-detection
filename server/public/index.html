@@ -218,6 +218,16 @@
 </div>
 
 <div class="panel">
+  <h2>Red de nodos</h2>
+  <div class="small">Id de este nodo: <strong id="nodo-id-propio">…</strong></div>
+  <div class="chat-input-row">
+    <input id="f-peer-url" placeholder="http://192.168.43.1:8080 (dirección del otro nodo)">
+    <button class="primary" style="margin-top:0;" onclick="vincularPeer()">Vincular</button>
+  </div>
+  <div id="peers-list" class="small" style="margin-top:10px;"></div>
+</div>
+
+<div class="panel">
   <div class="actions-row">
     <button class="secondary" onclick="window.open('/api/export.csv','_blank')">
       Exportar CSV (datos del nodo central)
@@ -761,12 +771,87 @@ function renderGaleria(fotos){
 // reconexiones frecuentes, un socket abierto se cae y hay que detectarlo y
 // re-abrirlo de todas formas: una petición corta con timeout cada pocos
 // segundos es más simple de razonar y falla de forma más predecible.
+// =======================================================================
+// Red de nodos: vincular/desvincular peers y ver su estado. La
+// sincronización en sí corre del lado del servidor (ver
+// sincronizarConPeers en bitacora-central.js) — este panel solo
+// administra la lista de peers y muestra su estado.
+// =======================================================================
+
+const INTERVALO_PEERS_MS = 5000;
+
+async function actualizarPeers(){
+  try{
+    const resp = await fetchConTimeout('/api/sync/peers');
+    if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    const datos = await resp.json();
+    document.getElementById('nodo-id-propio').textContent = datos.nodo_id;
+    renderPeers(datos.peers);
+  }catch(e){
+    // sin conexión: se deja lo último conocido en pantalla
+  }
+}
+
+function renderPeers(peers){
+  const el = document.getElementById('peers-list');
+  if(!peers || peers.length === 0){
+    el.innerHTML = 'Sin otros nodos vinculados todavía.';
+    return;
+  }
+  el.innerHTML = peers.map(p => {
+    let estado;
+    if(p.ultimo_error){
+      estado = `⚠ sin contacto (${escapeHtml(p.ultimo_error)})`;
+    }else if(p.ultimo_ok_ts){
+      const seg = Math.round((Date.now() - p.ultimo_ok_ts)/1000);
+      estado = `✓ sincronizado hace ${seg}s`;
+    }else{
+      estado = 'esperando primer intento de sincronización…';
+    }
+    return `<div class="pending-item">
+      ${escapeHtml(p.url)} ${p.nodo_id_remoto ? '(' + escapeHtml(p.nodo_id_remoto) + ')' : ''}<br>
+      ${estado}
+      <button class="secondary" style="margin-top:4px; padding:3px 8px; font-size:0.75rem;" onclick="desvincularPeer('${escapeHtml(p.url)}')">Quitar</button>
+    </div>`;
+  }).join('');
+}
+
+async function vincularPeer(){
+  const url = document.getElementById('f-peer-url').value.trim();
+  if(!url){ return; }
+  try{
+    const resp = await fetchConTimeout('/api/sync/vincular', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url})
+    }, 5000);
+    const datos = await resp.json();
+    if(!resp.ok){ alert(datos.error || 'No se pudo vincular'); return; }
+    document.getElementById('f-peer-url').value = '';
+    renderPeers(datos.peers);
+  }catch(e){
+    alert('Sin conexión al nodo central ahora mismo — intenta de nuevo.');
+  }
+}
+
+async function desvincularPeer(url){
+  if(!confirm(`¿Quitar el nodo ${url}? Ya no se recibirán sus datos nuevos (los ya sincronizados se conservan).`)) return;
+  try{
+    const resp = await fetchConTimeout('/api/sync/desvincular', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url})
+    }, 5000);
+    const datos = await resp.json();
+    renderPeers(datos.peers);
+  }catch(e){
+    alert('Sin conexión al nodo central ahora mismo — intenta de nuevo.');
+  }
+}
+
 setInterval(sincronizarCola, INTERVALO_SYNC_MS);
 setInterval(actualizarTablero, INTERVALO_POLL_MS);
 setInterval(sincronizarMensajes, INTERVALO_SYNC_MS);
 setInterval(actualizarMensajes, INTERVALO_MSG_MS);
 setInterval(actualizarGaleria, INTERVALO_GALERIA_MS);
 setInterval(registrarPresencia, INTERVALO_PRESENCIA_MS);
+setInterval(actualizarPeers, INTERVALO_PEERS_MS);
 
 renderPendientes();
 renderMensajesPendientes();
@@ -777,6 +862,7 @@ sincronizarMensajes();
 actualizarGaleria();
 registrarPresencia();
 obtenerUbicacion();
+actualizarPeers();
 </script>
 
 </body>
