@@ -43,13 +43,22 @@ chorusing frogs, ant stigmergy, and Bayesian search theory for this layer.
   Requires no hardware. Formalizes an evidence vocabulary with blind-
   confirmation rules, weighted voting across sectors/modalities that
   accounts for shared failure modes, and a live Priority/Possible/
-  No-detection board. A working offline HTML logger implementing this —
-  [`tools/bitacora-s3-offline.html`](../tools/bitacora-s3-offline.html) —
-  is committed in this repo. It records readings by sector and modality,
-  applies per-modality weights with a shared-failure-mode discount for
-  repeated same-observer readings and a penalty for non-blind
-  confirmations, shows a live Priority/Possible/No-detection board, and
-  exports CSV. **The weights and thresholds in it are a reasoned starting
+  No-detection board. Two implementations exist in this repo:
+  - [`tools/bitacora-s3-offline.html`](../tools/bitacora-s3-offline.html) —
+    single device, fully offline, no network needed at all.
+  - [`server/`](../server/) — a multi-device version for when several
+    responders need to share one live board. One Android phone runs a
+    hotspot (no internet) and a small Node.js server
+    (`server/bitacora-central.js`, zero external dependencies); other
+    phones connect over that local WiFi and see the same board, with each
+    device queuing its own readings locally and retrying on its own if the
+    connection drops. See
+    [`docs/termux-hotspot-setup.md`](./termux-hotspot-setup.md) for setup —
+    it must be installed and drilled in advance, not during an actual
+    emergency. iOS can't reliably host the server side; an iPhone-only team
+    should use the single-device app instead and consolidate by CSV.
+
+  **The weights and thresholds in both are the same reasoned starting
   point, not a validated standard — they need review and tuning with the
   institutional partner during drill testing, before any real use.**
 - **S4 — Thump-mapping for survivable voids (research track, not MVP).**

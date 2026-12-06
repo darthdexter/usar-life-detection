@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bitácora S3 — Nodo Central</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1f2430; --border:#2a3040;
+    --text:#e8eaed; --muted:#9aa4b2; --accent:#3aa0ff;
+    --priority:#e5484d; --possible:#e8a33d; --none:#2d3340; --none-text:#8f98a8;
+    --ok:#3ecf8e; --warn:#e8a33d; --err:#e5484d;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:16px; max-width:900px; margin:0 auto;
+  }
+  h1{font-size:1.3rem; margin:0 0 4px;}
+  .subtitle{color:var(--muted); font-size:0.85rem; margin-bottom:16px;}
+  .warning{
+    background:#3a2410; border:1px solid #6b4a1a; color:#f0c178;
+    padding:10px 12px; border-radius:8px; font-size:0.85rem; margin-bottom:16px;
+  }
+  .status-bar{
+    display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:8px;
+    font-size:0.82rem; margin-bottom:16px; border:1px solid var(--border);
+  }
+  .status-bar.ok{background:rgba(62,207,142,0.1); border-color:var(--ok); color:var(--ok);}
+  .status-bar.warn{background:rgba(232,163,61,0.1); border-color:var(--warn); color:var(--warn);}
+  .dot{width:8px; height:8px; border-radius:50%; background:currentColor; flex:none;}
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:16px;}
+  .panel h2{font-size:1rem; margin:0 0 10px;}
+  label{display:block; font-size:0.78rem; color:var(--muted); margin-bottom:3px; margin-top:8px;}
+  input, select, button{
+    font-size:0.95rem; padding:8px 10px; border-radius:6px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); width:100%;
+  }
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .row > div{flex:1; min-width:120px;}
+  .checkrow{display:flex; align-items:center; gap:8px; margin-top:10px;}
+  .checkrow input{width:auto;}
+  .checkrow label{margin:0; color:var(--text); font-size:0.85rem;}
+  button.primary{background:var(--accent); border:none; color:#06121f; font-weight:600; margin-top:12px; cursor:pointer;}
+  button.secondary{background:transparent; border:1px solid var(--border); color:var(--text); cursor:pointer; margin-top:8px;}
+  .board{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px;}
+  .sector-card{border-radius:10px; padding:12px; border:1px solid var(--border);}
+  .sector-card.priority{background:rgba(229,72,77,0.12); border-color:var(--priority);}
+  .sector-card.possible{background:rgba(232,163,61,0.12); border-color:var(--possible);}
+  .sector-card.none{background:var(--panel2); border-color:var(--border);}
+  .sector-name{font-weight:700; font-size:0.95rem;}
+  .sector-status{font-size:0.72rem; text-transform:uppercase; letter-spacing:0.04em; margin-top:2px;}
+  .sector-status.priority{color:var(--priority);}
+  .sector-status.possible{color:var(--possible);}
+  .sector-status.none{color:var(--none-text);}
+  .sector-score{font-size:0.78rem; color:var(--muted); margin-top:6px;}
+  .pending-list{font-size:0.8rem; color:var(--muted);}
+  .pending-item{padding:4px 0; border-bottom:1px solid var(--border);}
+  .small{font-size:0.85rem; color:var(--muted);}
+  .empty{color:var(--muted); font-size:0.85rem; text-align:center; padding:16px;}
+  .actions-row{display:flex; gap:8px; flex-wrap:wrap;}
+  .actions-row > *{width:auto; flex:none;}
+</style>
+</head>
+<body>
+
+<h1>Bitácora S3 — Nodo Central</h1>
+<div class="subtitle">Communitech · USAR Life Detection · red local, sin internet</div>
+
+<div id="estado" class="status-bar warn">
+  <span class="dot"></span>
+  <span id="estado-texto">Conectando con el nodo central…</span>
+</div>
+
+<div class="warning">
+  <strong>Esta herramienta nunca produce un resultado de "despejado" ("clear").</strong>
+  Solo clasifica sectores en <em>Prioridad</em>, <em>Posible</em> o <em>Sin detección</em> —
+  "sin detección" significa que no hay evidencia registrada, no que el sector esté confirmado
+  vacío. No usar para decisiones de campo reales sin un socio institucional que haya validado
+  el protocolo. Ver <code>docs/acoustic-detection.md</code> en el repo.
+</div>
+
+<div class="panel">
+  <h2>Registrar lectura</h2>
+  <div class="row">
+    <div>
+      <label>Sector</label>
+      <input id="f-sector" placeholder="Ej. A1, Nave-Norte, Edif3-PB">
+    </div>
+    <div>
+      <label>Modalidad</label>
+      <select id="f-modalidad">
+        <option value="golpeteo">Golpeteo</option>
+        <option value="voz">Voz / grito</option>
+        <option value="respiracion">Respiración</option>
+        <option value="perro">Marca de perro</option>
+        <option value="otro">Otro</option>
+      </select>
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label>Observador (iniciales)</label>
+      <input id="f-observador" placeholder="Ej. DX">
+    </div>
+    <div>
+      <label>Nota breve (opcional)</label>
+      <input id="f-nota" placeholder="Ej. 2 golpes, intervalo ~5s">
+    </div>
+  </div>
+  <div class="checkrow">
+    <input type="checkbox" id="f-ciega" checked>
+    <label for="f-ciega">
+      Confirmación ciega (el observador NO sabía qué reportaron los demás en este sector)
+    </label>
+  </div>
+  <button class="primary" onclick="registrarLectura()">Agregar lectura</button>
+  <div id="pendientes-aviso" class="small" style="margin-top:8px; display:none;"></div>
+</div>
+
+<div class="panel">
+  <h2>Tablero del nodo central</h2>
+  <div id="board" class="board"></div>
+  <div class="small" id="board-meta" style="margin-top:10px;"></div>
+</div>
+
+<div class="panel">
+  <h2>Pendientes de sincronizar en este dispositivo</h2>
+  <div id="pending-list" class="pending-list"></div>
+</div>
+
+<div class="panel">
+  <div class="actions-row">
+    <button class="secondary" onclick="window.open('/api/export.csv','_blank')">
+      Exportar CSV (datos del nodo central)
+    </button>
+    <button class="secondary" onclick="forzarSincronizacion()">Reintentar sincronización ahora</button>
+  </div>
+</div>
+
+<script>
+// --- Configuración ---
+const COLA_KEY = 'bitacora-s3-cola-pendiente';
+const INTERVALO_POLL_MS = 3000;
+const INTERVALO_SYNC_MS = 4000;
+const TIMEOUT_FETCH_MS = 2500;
+
+let cola = cargarCola();
+let ultimoTablero = null;
+let ultimoTableroTs = null;
+let conectado = false;
+
+function cargarCola(){
+  try{
+    const raw = localStorage.getItem(COLA_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){ return []; }
+}
+
+function guardarCola(){
+  try{ localStorage.setItem(COLA_KEY, JSON.stringify(cola)); }
+  catch(e){ /* almacenamiento no disponible: la cola vive solo en memoria de esta sesión */ }
+}
+
+// fetch con timeout corto: en una red local con interferencia, esperar el
+// timeout por defecto del navegador (a veces 60s+) deja la interfaz colgada.
+// Preferimos fallar rápido y tratarlo como "sin conexión ahora", reintentando
+// en el siguiente ciclo en vez de bloquear al usuario.
+function fetchConTimeout(url, opciones = {}, ms = TIMEOUT_FETCH_MS){
+  const controlador = new AbortController();
+  const id = setTimeout(() => controlador.abort(), ms);
+  return fetch(url, {...opciones, signal: controlador.signal}).finally(() => clearTimeout(id));
+}
+
+function marcarEstado(ok, texto){
+  conectado = ok;
+  const barra = document.getElementById('estado');
+  barra.className = 'status-bar ' + (ok ? 'ok' : 'warn');
+  document.getElementById('estado-texto').textContent = texto;
+}
+
+function registrarLectura(){
+  const sector = document.getElementById('f-sector').value.trim();
+  const modalidad = document.getElementById('f-modalidad').value;
+  const observador = document.getElementById('f-observador').value.trim();
+  const nota = document.getElementById('f-nota').value.trim();
+  const ciega = document.getElementById('f-ciega').checked;
+
+  if(!sector){ alert('Falta el nombre del sector.'); return; }
+  if(!observador){ alert('Falta el identificador del observador (iniciales).'); return; }
+
+  const lectura = {sector, modalidad, observador, ciega, nota, ts: Date.now()};
+  cola.push(lectura);
+  guardarCola();
+
+  document.getElementById('f-sector').value = '';
+  document.getElementById('f-nota').value = '';
+  renderPendientes();
+  sincronizarCola();
+}
+
+async function sincronizarCola(){
+  if(cola.length === 0) return;
+  try{
+    const resp = await fetchConTimeout('/api/lecturas', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(cola)
+    });
+    if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    cola = [];
+    guardarCola();
+    marcarEstado(true, 'Conectado al nodo central — sincronizado');
+    renderPendientes();
+    await actualizarTablero();
+  }catch(e){
+    marcarEstado(false, 'Sin conexión al nodo central — guardando localmente, reintentando…');
+  }
+}
+
+function forzarSincronizacion(){
+  sincronizarCola();
+  actualizarTablero();
+}
+
+async function actualizarTablero(){
+  try{
+    const resp = await fetchConTimeout('/api/tablero');
+    if(!resp.ok) throw new Error('respuesta no-ok: ' + resp.status);
+    const datos = await resp.json();
+    ultimoTablero = datos.tablero;
+    ultimoTableroTs = datos.servidor_ts;
+    marcarEstado(true, 'Conectado al nodo central');
+    renderBoard();
+  }catch(e){
+    marcarEstado(false, cola.length > 0
+      ? `Sin conexión al nodo central — ${cola.length} lectura(s) pendiente(s) de este dispositivo`
+      : 'Sin conexión al nodo central — mostrando último tablero conocido');
+    renderBoard();
+  }
+}
+
+const ETIQUETA = {priority:'Prioridad', possible:'Posible', none:'Sin detección'};
+
+function renderBoard(){
+  const board = document.getElementById('board');
+  const meta = document.getElementById('board-meta');
+
+  if(!ultimoTablero || ultimoTablero.length === 0){
+    board.innerHTML = '<div class="empty">Sin lecturas en el nodo central todavía.</div>';
+    meta.textContent = '';
+    return;
+  }
+
+  board.innerHTML = ultimoTablero.map(r => `
+    <div class="sector-card ${r.estado}">
+      <div class="sector-name">${escapeHtml(r.sector)}</div>
+      <div class="sector-status ${r.estado}">${ETIQUETA[r.estado]}</div>
+      <div class="sector-score">puntaje ${r.score} · ${r.observadoresIndependientes} observador(es)</div>
+    </div>
+  `).join('');
+
+  const edadSeg = ultimoTableroTs ? Math.round((Date.now() - ultimoTableroTs)/1000) : null;
+  meta.textContent = conectado
+    ? `Actualizado hace ${edadSeg}s`
+    : `Última actualización conocida: hace ${edadSeg === null ? '?' : edadSeg}s (sin conexión ahora)`;
+}
+
+function renderPendientes(){
+  const aviso = document.getElementById('pendientes-aviso');
+  const lista = document.getElementById('pending-list');
+
+  if(cola.length === 0){
+    aviso.style.display = 'none';
+    lista.innerHTML = '<div class="empty">Nada pendiente — todo sincronizado con el nodo central.</div>';
+    return;
+  }
+
+  aviso.style.display = 'block';
+  aviso.textContent = `${cola.length} lectura(s) guardada(s) en este dispositivo, pendiente(s) de enviar al nodo central.`;
+
+  lista.innerHTML = cola.map(l => `
+    <div class="pending-item">
+      ${new Date(l.ts).toLocaleTimeString()} · ${escapeHtml(l.sector)} · ${escapeHtml(l.modalidad)}
+      · ${escapeHtml(l.observador)}${l.ciega ? '' : ' (no ciega)'}
+    </div>
+  `).join('');
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Ciclo de sincronización y refresco del tablero. Se usa polling simple en
+// vez de WebSockets a propósito: sobre un hotspot con interferencia y
+// reconexiones frecuentes, un socket abierto se cae y hay que detectarlo y
+// re-abrirlo de todas formas: una petición corta con timeout cada pocos
+// segundos es más simple de razonar y falla de forma más predecible.
+setInterval(sincronizarCola, INTERVALO_SYNC_MS);
+setInterval(actualizarTablero, INTERVALO_POLL_MS);
+
+renderPendientes();
+actualizarTablero();
+sincronizarCola();
+</script>
+
+</body>
+</html>
