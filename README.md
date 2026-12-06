@@ -29,7 +29,7 @@ more than one of them.
 
 | Doc | Approach | Status |
 |---|---|---|
-| [`docs/acoustic-detection.md`](./docs/acoustic-detection.md) | Coupled listening protocol + guided search, informed by predatory burrowing-animal biomimicry | Furthest along — S1 (coupled listening kit) has a working offline logger app and a build-guide draft |
+| [`docs/acoustic-detection.md`](./docs/acoustic-detection.md) | Coupled listening protocol + guided search, informed by predatory burrowing-animal biomimicry | Furthest along — S3's quorum logger ([`tools/bitacora-s3-offline.html`](./tools/bitacora-s3-offline.html)) is committed and working; S1's build-guide draft still needs recovering |
 | [`docs/radar-vital-signs.md`](./docs/radar-vital-signs.md) | mmWave/UWB radar for breathing and heartbeat, gated by cheap acoustic/gas cues to avoid wasting an expensive scan | Mechanism design complete (MG-01/02/03), no hardware built yet |
 | [`docs/biomimetic-breadcrumbs.md`](./docs/biomimetic-breadcrumbs.md) | Dead-reckoning probe swarms that leave stigmergic markers, inspired by ant/mole-rat/star-nosed-mole navigation | Earliest stage — two candidate concepts, neither built |
 

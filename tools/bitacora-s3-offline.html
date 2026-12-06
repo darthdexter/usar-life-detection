@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bitácora S3 — Protocolo de Quorum (offline)</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1f2430; --border:#2a3040;
+    --text:#e8eaed; --muted:#9aa4b2; --accent:#3aa0ff;
+    --priority:#e5484d; --possible:#e8a33d; --none:#2d3340; --none-text:#8f98a8;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:16px; max-width:900px; margin:0 auto;
+  }
+  h1{font-size:1.3rem; margin:0 0 4px;}
+  .subtitle{color:var(--muted); font-size:0.85rem; margin-bottom:16px;}
+  .warning{
+    background:#3a2410; border:1px solid #6b4a1a; color:#f0c178;
+    padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:16px;
+  }
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:16px;}
+  .panel h2{font-size:1rem; margin:0 0 10px;}
+  label{display:block; font-size:0.78rem; color:var(--muted); margin-bottom:3px; margin-top:8px;}
+  input, select, button, textarea{
+    font-size:0.95rem; padding:8px 10px; border-radius:6px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); width:100%;
+  }
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .row > div{flex:1; min-width:120px;}
+  .checkrow{display:flex; align-items:center; gap:8px; margin-top:10px;}
+  .checkrow input{width:auto;}
+  .checkrow label{margin:0; color:var(--text); font-size:0.85rem;}
+  button.primary{background:var(--accent); border:none; color:#06121f; font-weight:600; margin-top:12px; cursor:pointer;}
+  button.secondary{background:transparent; border:1px solid var(--border); color:var(--text); cursor:pointer; margin-top:8px;}
+  button.danger{background:transparent; border:1px solid #5a2a2a; color:#e5898d; cursor:pointer;}
+  .board{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px;}
+  .sector-card{border-radius:10px; padding:12px; border:1px solid var(--border);}
+  .sector-card.priority{background:rgba(229,72,77,0.12); border-color:var(--priority);}
+  .sector-card.possible{background:rgba(232,163,61,0.12); border-color:var(--possible);}
+  .sector-card.none{background:var(--panel2); border-color:var(--border);}
+  .sector-name{font-weight:700; font-size:0.95rem;}
+  .sector-status{font-size:0.72rem; text-transform:uppercase; letter-spacing:0.04em; margin-top:2px;}
+  .sector-status.priority{color:var(--priority);}
+  .sector-status.possible{color:var(--possible);}
+  .sector-status.none{color:var(--none-text);}
+  .sector-score{font-size:0.78rem; color:var(--muted); margin-top:6px;}
+  table{width:100%; border-collapse:collapse; font-size:0.78rem;}
+  th, td{text-align:left; padding:6px 8px; border-bottom:1px solid var(--border);}
+  th{color:var(--muted); font-weight:600;}
+  .pill{display:inline-block; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:600;}
+  .pill.blind{background:rgba(58,160,255,0.18); color:#7cc0ff;}
+  .pill.noblind{background:rgba(255,255,255,0.08); color:var(--muted);}
+  .actions-row{display:flex; gap:8px; flex-wrap:wrap;}
+  .actions-row > button{width:auto; flex:none;}
+  .small{font-size:0.85rem; color:var(--muted);}
+  .empty{color:var(--muted); font-size:0.85rem; text-align:center; padding:16px;}
+</style>
+</head>
+<body>
+
+<h1>Bitácora S3 — Protocolo de Quorum</h1>
+<div class="subtitle">Communitech · USAR Life Detection · app offline, sin servidor, sin conexión</div>
+
+<div class="warning">
+  <strong>Esta herramienta nunca produce un resultado de "despejado" ("clear").</strong>
+  Solo clasifica sectores en <em>Prioridad</em>, <em>Posible</em> o <em>Sin detección</em> —
+  "sin detección" significa que no hay evidencia registrada, no que el sector esté confirmado vacío.
+  No usar para decisiones de campo reales sin un socio institucional (Protección Civil, Cruz Roja
+  o equipo USAR clasificado INSARAG) que haya validado el protocolo. Ver
+  <code>docs/acoustic-detection.md</code> en el repo.
+</div>
+
+<div class="panel">
+  <h2>Registrar lectura</h2>
+  <div class="row">
+    <div>
+      <label>Sector</label>
+      <input id="f-sector" placeholder="Ej. A1, Nave-Norte, Edif3-PB">
+    </div>
+    <div>
+      <label>Modalidad</label>
+      <select id="f-modalidad">
+        <option value="golpeteo">Golpeteo</option>
+        <option value="voz">Voz / grito</option>
+        <option value="respiracion">Respiración</option>
+        <option value="perro">Marca de perro</option>
+        <option value="otro">Otro</option>
+      </select>
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label>Observador (iniciales)</label>
+      <input id="f-observador" placeholder="Ej. DX">
+    </div>
+    <div>
+      <label>Nota breve (opcional)</label>
+      <input id="f-nota" placeholder="Ej. 2 golpes, intervalo ~5s">
+    </div>
+  </div>
+  <div class="checkrow">
+    <input type="checkbox" id="f-ciega" checked>
+    <label for="f-ciega">
+      Confirmación ciega (el observador NO sabía qué reportaron los demás en este sector)
+    </label>
+  </div>
+  <button class="primary" onclick="registrarLectura()">Agregar lectura</button>
+</div>
+
+<div class="panel">
+  <h2>Tablero en vivo</h2>
+  <div id="board" class="board"></div>
+</div>
+
+<div class="panel">
+  <h2>Bitácora completa</h2>
+  <div class="actions-row">
+    <button class="secondary" onclick="exportarCSV()">Exportar CSV</button>
+    <button class="secondary" onclick="cargarDatosEjemplo()">Cargar datos de ejemplo</button>
+    <button class="danger" onclick="borrarTodo()">Borrar todo</button>
+  </div>
+  <div id="tabla-wrap" style="margin-top:12px; overflow-x:auto;"></div>
+</div>
+
+<p class="small">
+  Pesos por modalidad y umbrales son un punto de partida razonado, no un estándar validado —
+  ajústalos con el socio institucional durante las pruebas de simulacro antes de cualquier uso real.
+  Datos guardados solo en este navegador (localStorage); exporta el CSV con frecuencia.
+</p>
+
+<script>
+// --- Configuración del protocolo de quorum ---
+// Peso base por modalidad: según docs/acoustic-detection.md, respiración es la señal
+// más débil/ruidosa; voz y marca canina son las más confiables.
+const PESO_MODALIDAD = {
+  golpeteo: 3,
+  voz: 4,
+  respiracion: 1,
+  perro: 4,
+  otro: 1
+};
+
+const UMBRAL_PRIORIDAD = 6;
+const UMBRAL_POSIBLE = 3;
+
+const STORAGE_KEY = 'bitacora-s3-lecturas';
+
+function cargarLecturas(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  }catch(e){ return null; }
+}
+
+function guardarLecturas(lecturas){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(lecturas)); }
+  catch(e){ /* almacenamiento no disponible: la sesión sigue funcionando en memoria */ }
+}
+
+let lecturas = cargarLecturas();
+if(lecturas === null){
+  lecturas = datosEjemploBase();
+  guardarLecturas(lecturas);
+}
+
+function datosEjemploBase(){
+  const ahora = Date.now();
+  return [
+    {sector:'A1', modalidad:'golpeteo', observador:'DX', ciega:true,  nota:'3 golpes claros sobre tubería', ts: ahora - 1000*60*12},
+    {sector:'A1', modalidad:'voz',      observador:'MR', ciega:true,  nota:'posible llamado débil',          ts: ahora - 1000*60*9},
+    {sector:'A1', modalidad:'golpeteo', observador:'DX', ciega:false, nota:'repetición, mismo observador',   ts: ahora - 1000*60*5},
+    {sector:'B2', modalidad:'respiracion', observador:'MR', ciega:true, nota:'incierto, mucho ruido de fondo', ts: ahora - 1000*60*20},
+    {sector:'C3', modalidad:'perro', observador:'K9-Rex/Handler', ciega:true, nota:'marca activa', ts: ahora - 1000*60*3},
+    {sector:'C3', modalidad:'golpeteo', observador:'LT', ciega:true, nota:'confirma zona', ts: ahora - 1000*60*1},
+    {sector:'D4', modalidad:'otro', observador:'DX', ciega:true, nota:'olor a gas, sin señal acústica', ts: ahora - 1000*60*30}
+  ];
+}
+
+function cargarDatosEjemplo(){
+  if(lecturas.length > 0 && !confirm('Esto agrega lecturas de ejemplo a lo que ya tienes. ¿Continuar?')) return;
+  lecturas = lecturas.concat(datosEjemploBase().map(l => ({...l, ts: Date.now() - Math.random()*1000*60*30})));
+  guardarLecturas(lecturas);
+  render();
+}
+
+function borrarTodo(){
+  if(!confirm('¿Borrar todas las lecturas registradas en este dispositivo? Esto no se puede deshacer.')) return;
+  lecturas = [];
+  guardarLecturas(lecturas);
+  render();
+}
+
+function registrarLectura(){
+  const sector = document.getElementById('f-sector').value.trim();
+  const modalidad = document.getElementById('f-modalidad').value;
+  const observador = document.getElementById('f-observador').value.trim() || '(sin id)';
+  const nota = document.getElementById('f-nota').value.trim();
+  const ciega = document.getElementById('f-ciega').checked;
+
+  if(!sector){
+    alert('Falta el nombre del sector.');
+    return;
+  }
+
+  lecturas.push({sector, modalidad, observador, ciega, nota, ts: Date.now()});
+  guardarLecturas(lecturas);
+
+  document.getElementById('f-sector').value = '';
+  document.getElementById('f-nota').value = '';
+  render();
+}
+
+// --- Cálculo de voto ponderado por sector ---
+// Regla de modo de falla compartido: dos lecturas del MISMO observador en el mismo
+// sector/modalidad cuentan como una sola (evita que un observador "vote" varias veces
+// por su propia percepción). Una confirmación no-ciega (el observador ya sabía lo que
+// otros reportaron) se descuenta a la mitad de su peso, porque no es independiente.
+function calcularSector(sectorLecturas){
+  const porObservadorModalidad = {};
+  for(const l of sectorLecturas){
+    const clave = l.observador + '|' + l.modalidad;
+    // si el mismo observador reporta la misma modalidad varias veces, nos quedamos
+    // con una sola instancia (la de mayor peso efectivo) para ese observador+modalidad
+    const pesoBase = PESO_MODALIDAD[l.modalidad] ?? 1;
+    const pesoEfectivo = l.ciega ? pesoBase : pesoBase * 0.5;
+    if(!(clave in porObservadorModalidad) || pesoEfectivo > porObservadorModalidad[clave]){
+      porObservadorModalidad[clave] = pesoEfectivo;
+    }
+  }
+  const observadoresIndependientes = new Set(sectorLecturas.map(l => l.observador)).size;
+  const score = Object.values(porObservadorModalidad).reduce((a,b) => a+b, 0);
+
+  let estado = 'none';
+  if(score >= UMBRAL_PRIORIDAD && observadoresIndependientes >= 2){
+    estado = 'priority';
+  } else if(score >= UMBRAL_POSIBLE){
+    estado = 'possible';
+  }
+  return {score: Math.round(score*10)/10, observadoresIndependientes, estado};
+}
+
+function agruparPorSector(){
+  const grupos = {};
+  for(const l of lecturas){
+    if(!grupos[l.sector]) grupos[l.sector] = [];
+    grupos[l.sector].push(l);
+  }
+  return grupos;
+}
+
+const ETIQUETA = {priority:'Prioridad', possible:'Posible', none:'Sin detección'};
+const ORDEN_ESTADO = {priority:0, possible:1, none:2};
+
+function render(){
+  renderTablero();
+  renderTabla();
+}
+
+function renderTablero(){
+  const board = document.getElementById('board');
+  const grupos = agruparPorSector();
+  const sectores = Object.keys(grupos);
+
+  if(sectores.length === 0){
+    board.innerHTML = '<div class="empty">Sin lecturas registradas todavía.</div>';
+    return;
+  }
+
+  const resumen = sectores.map(s => ({sector: s, ...calcularSector(grupos[s])}));
+  resumen.sort((a,b) => ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado] || b.score - a.score);
+
+  board.innerHTML = resumen.map(r => `
+    <div class="sector-card ${r.estado}">
+      <div class="sector-name">${escapeHtml(r.sector)}</div>
+      <div class="sector-status ${r.estado}">${ETIQUETA[r.estado]}</div>
+      <div class="sector-score">puntaje ${r.score} · ${r.observadoresIndependientes} observador(es)</div>
+    </div>
+  `).join('');
+}
+
+function renderTabla(){
+  const wrap = document.getElementById('tabla-wrap');
+  if(lecturas.length === 0){
+    wrap.innerHTML = '<div class="empty">No hay lecturas en la bitácora.</div>';
+    return;
+  }
+  const filas = [...lecturas].sort((a,b) => b.ts - a.ts);
+  wrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Hora</th><th>Sector</th><th>Modalidad</th><th>Observador</th><th>Confirmación</th><th>Nota</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filas.map(l => `
+          <tr>
+            <td>${new Date(l.ts).toLocaleTimeString()}</td>
+            <td>${escapeHtml(l.sector)}</td>
+            <td>${escapeHtml(l.modalidad)}</td>
+            <td>${escapeHtml(l.observador)}</td>
+            <td><span class="pill ${l.ciega ? 'blind' : 'noblind'}">${l.ciega ? 'ciega' : 'no ciega'}</span></td>
+            <td>${escapeHtml(l.nota || '')}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function exportarCSV(){
+  if(lecturas.length === 0){
+    alert('No hay lecturas que exportar.');
+    return;
+  }
+  const encabezado = ['timestamp_iso','sector','modalidad','observador','confirmacion_ciega','nota'];
+  const filas = lecturas.map(l => [
+    new Date(l.ts).toISOString(),
+    l.sector,
+    l.modalidad,
+    l.observador,
+    l.ciega ? 'si' : 'no',
+    (l.nota || '').replace(/"/g,'""')
+  ]);
+  const csv = [encabezado.join(','), ...filas.map(f => f.map(v => `"${v}"`).join(','))].join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `bitacora-s3-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+render();
+</script>
+
+</body>
+</html>

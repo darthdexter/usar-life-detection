@@ -43,10 +43,15 @@ chorusing frogs, ant stigmergy, and Bayesian search theory for this layer.
   Requires no hardware. Formalizes an evidence vocabulary with blind-
   confirmation rules, weighted voting across sectors/modalities that
   accounts for shared failure modes, and a live Priority/Possible/
-  No-detection board. **A working offline HTML logger implementing this
-  (`bitacora-s3-offline.html`) exists from earlier design work and should
-  be recovered and added to this repo** — it records readings by sector
-  and modality, calculates weighted votes, and exports CSV.
+  No-detection board. A working offline HTML logger implementing this —
+  [`tools/bitacora-s3-offline.html`](../tools/bitacora-s3-offline.html) —
+  is committed in this repo. It records readings by sector and modality,
+  applies per-modality weights with a shared-failure-mode discount for
+  repeated same-observer readings and a penalty for non-blind
+  confirmations, shows a live Priority/Possible/No-detection board, and
+  exports CSV. **The weights and thresholds in it are a reasoned starting
+  point, not a validated standard — they need review and tuning with the
+  institutional partner during drill testing, before any real use.**
 - **S4 — Thump-mapping for survivable voids (research track, not MVP).**
   Active probing to rank voids by survivability, framed as requiring
   structural engineers and USAR partners from the start — genuinely novel
@@ -65,7 +70,9 @@ chorusing frogs, ant stigmergy, and Bayesian search theory for this layer.
 
 ## Open questions
 
-- The S3 logger app and S1 build-guide draft exist from prior design
-  sessions but need to be located/recreated and committed here.
-- No real-world drill or validation data exists yet.
+- The S1 build-guide draft (decision card, kit parts list, step-by-step
+  protocol) still needs to be located/recreated and committed here — only
+  the S3 logger has been recovered so far.
+- No real-world drill or validation data exists yet. The logger's weights
+  and thresholds are unvalidated until drill-tested with a partner.
 - An institutional partner has not yet been contacted.
