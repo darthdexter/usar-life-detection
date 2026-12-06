@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Guía rápida — Búsqueda por grid (USAR)</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap');
+
+:root {
+  --primary: #d97706;
+  --primary-dark: #92400e;
+  --secondary: #111827;
+  --background: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --gray-100: #f8f7f5;
+  --gray-200: #e7e5e4;
+  --danger: #991b1b;
+  --danger-bg: #fef2f2;
+}
+* { box-sizing: border-box; }
+@page { size: 8.5in 11in; margin: 0; }
+@media print { body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }
+
+html, body { height: 11in; }
+body {
+  margin: 0;
+  font-family: 'Source Sans 3', Arial, sans-serif;
+  font-size: 9.6pt;
+  line-height: 1.32;
+  color: var(--text);
+  background: var(--gray-100);
+}
+h1, h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; margin: 0; }
+
+.page {
+  width: 8.5in;
+  height: 11in;
+  padding: 0.38in 0.5in;
+  background: var(--background);
+  position: relative;
+  overflow: hidden;
+}
+
+.logo-bar {
+  display: flex; justify-content: space-between; align-items: baseline;
+  border-bottom: 2px solid var(--secondary);
+  padding-bottom: 0.07in; margin-bottom: 0.09in;
+}
+.logo-primary { font-size: 11.5pt; font-weight: 700; color: var(--secondary); }
+.logo-tag { font-size: 7.6pt; color: var(--muted); }
+
+.cover-title { font-size: 17pt; color: var(--secondary); margin-bottom: 0.03in; }
+.cover-sub { font-size: 8.6pt; color: var(--muted); margin-bottom: 0.08in; }
+
+.banner {
+  background: var(--danger-bg); border: 1.5px solid var(--danger); border-radius: 5px;
+  padding: 0.08in 0.13in; font-size: 7.8pt; color: var(--danger); font-weight: 600;
+  margin-bottom: 0.12in;
+}
+
+.grid2 { display: flex; gap: 0.2in; }
+.col { flex: 1; }
+
+.card {
+  border: 1.3px solid var(--gray-200); border-radius: 6px;
+  padding: 0.1in 0.14in; margin-bottom: 0.1in;
+}
+.card.go { border-color: #15803d; background: #f0fdf4; }
+.card.stop { border-color: var(--danger); background: var(--danger-bg); }
+.card.warn { border-color: var(--primary-dark); background: #fef3e2; }
+
+.card-title {
+  font-weight: 700; font-size: 9.6pt; margin-bottom: 0.05in;
+  display: flex; align-items: center; gap: 0.05in;
+}
+.card.go .card-title { color: #15803d; }
+.card.stop .card-title { color: var(--danger); }
+.card.warn .card-title { color: var(--primary-dark); }
+
+ul.chk { list-style: none; margin: 0; padding: 0; }
+ul.chk li { margin-bottom: 0.035in; padding-left: 0.16in; position: relative; }
+ul.chk li::before { content: "☐"; position: absolute; left: 0; }
+.card.stop ul.chk li::before { content: "✕"; color: var(--danger); font-weight: 700; }
+
+table.ref { width: 100%; border-collapse: collapse; font-size: 8pt; margin-top: 0.02in; }
+table.ref th { text-align: left; background: var(--secondary); color: white; padding: 0.04in 0.06in; font-weight: 600; }
+table.ref td { padding: 0.04in 0.06in; border-bottom: 1px solid var(--gray-200); vertical-align: top; }
+
+.states { display: flex; gap: 0.08in; margin-top: 0.06in; }
+.state-chip {
+  flex: 1; text-align: center; border-radius: 5px; padding: 0.06in 0.04in;
+  font-size: 7.8pt; font-weight: 700;
+}
+.state-chip.priority { background: #450a0a; color: #fecaca; }
+.state-chip.possible { background: #451a03; color: #fed7aa; }
+.state-chip.none { background: #1f2937; color: #d1d5db; }
+.state-chip.never { background: #374151; color: #9ca3af; text-decoration: line-through; }
+
+.page-footer {
+  position: absolute; bottom: 0.24in; left: 0.5in; right: 0.5in;
+  font-size: 7pt; color: var(--muted); border-top: 1px solid var(--gray-200);
+  padding-top: 0.04in; display: flex; justify-content: space-between;
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="logo-bar">
+    <div class="logo-primary">COMUNITECH</div>
+    <div class="logo-tag">USAR Life Detection · para imprimir y llevar en el sitio</div>
+  </div>
+
+  <h1 class="cover-title">Guía rápida — búsqueda por grid</h1>
+  <div class="cover-sub">Tarjeta de referencia para voluntarios. Versión completa: docs/metodologia-grid-busqueda.md</div>
+
+  <div class="banner">
+    BORRADOR PARA SIMULACRO — no reemplaza el entrenamiento ni la autoridad de un equipo USAR certificado, Protección Civil o Cruz Roja. Usar solo bajo su supervisión directa.
+  </div>
+
+  <div class="grid2">
+    <div class="col">
+
+      <div class="card go">
+        <div class="card-title">✓ Antes de entrar a un sector</div>
+        <ul class="chk">
+          <li>Seguridad estructural lo autorizó — sin excepción</li>
+          <li>El sector tiene nombre único acordado (ej. Norte-PB-A)</li>
+          <li>Marcaste físicamente la entrada con hora + tu equipo</li>
+          <li>Entras en pareja, nunca solo</li>
+          <li>Jefe de equipo conoce tu sector y tu hora límite</li>
+        </ul>
+      </div>
+
+      <div class="card go">
+        <div class="card-title">✓ Durante el barrido</div>
+        <ul class="chk">
+          <li>Barrido rápido primero: silencio total, llama, espera, escucha</li>
+          <li>Registra cada indicio al momento — no esperes a terminar</li>
+          <li>Marca "confirmación ciega" solo si no sabías qué reportó otro equipo antes</li>
+          <li>Foto con la misma etiqueta de sector que la lectura</li>
+        </ul>
+      </div>
+
+      <div class="card warn">
+        <div class="card-title">⚠ Al salir del sector</div>
+        <ul class="chk">
+          <li>Anota hora de salida en la marca física</li>
+          <li>Informa al relevo: "sin detección" o "con observaciones", nunca "despejado"</li>
+          <li>Reevalúa si hubo réplica, movimiento de escombro, o cambio audible/visible</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="col">
+
+      <div class="card stop">
+        <div class="card-title">✕ Nunca</div>
+        <ul class="chk">
+          <li>Nunca marques ni digas "despejado" — no existe ese estado</li>
+          <li>Nunca entres solo a un sector</li>
+          <li>Nunca excedas tu límite de tiempo sin autorización</li>
+          <li>Nunca asumas que "sin detección" sigue siendo válido horas después</li>
+          <li>Nunca uses la app como único canal de evacuación — siempre también voz/silbato/radio</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Qué anotar en la bitácora</div>
+        <table class="ref">
+          <tr><th>Campo</th><th>Qué poner</th></tr>
+          <tr><td>Sector</td><td>Identificador exacto acordado (sin variar)</td></tr>
+          <tr><td>Modalidad</td><td>golpeteo / voz / respiración / perro / otro</td></tr>
+          <tr><td>Observador</td><td>Iniciales de quien observó</td></tr>
+          <tr><td>Nota</td><td>Breve y factual, sin interpretar</td></tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Estados posibles del tablero</div>
+        <div class="states">
+          <div class="state-chip priority">Prioridad</div>
+          <div class="state-chip possible">Posible</div>
+          <div class="state-chip none">Sin detección</div>
+          <div class="state-chip never">"Despejado" — no existe</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Si algo contradice esta tarjeta</div>
+        <p style="margin:0;">Manda la instrucción de tu jefe de equipo o del socio institucional en el sitio — esta tarjeta es apoyo, no autoridad por encima de la cadena de mando real.</p>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="page-footer">
+    <span>github.com/darthdexter/usar-life-detection · proyecto Comunitech, código abierto y sin fines de lucro</span>
+    <span>Diciembre 2026</span>
+  </div>
+
+</div>
+</body>
+</html>

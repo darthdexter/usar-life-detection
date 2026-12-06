@@ -77,14 +77,28 @@ chorusing frogs, ant stigmergy, and Bayesian search theory for this layer.
     standard GPS field, so coordinates live in EXIF/XMP and IPTC carries
     only text context) before uploading — see
     `server/public/exif-writer.js`.
-  - **Device-count limit and a reserved sub-range for future multi-hub
-    networking** — see [`docs/arquitectura-red.md`](./arquitectura-red.md).
-    The actual hub-to-hub data sync is *not yet built*, only the reserved
-    capacity for it.
+  - **Device-count limit, reserved master-server slots, and hub-to-hub
+    federation** — see [`docs/arquitectura-red.md`](./arquitectura-red.md).
+    Linked hubs now pull-sync readings, messages, and photos (with their
+    bytes) from each other and merge them without duplication, verified
+    with two real hub instances running in parallel.
 - **S4 — Thump-mapping for survivable voids (research track, not MVP).**
   Active probing to rank voids by survivability, framed as requiring
   structural engineers and USAR partners from the start — genuinely novel
   but unvalidated in real rubble.
+
+## Field methodology (volunteer-facing)
+
+[`docs/metodologia-grid-busqueda.md`](./metodologia-grid-busqueda.md) adapts
+published grid-sectorization and systematic-search concepts (INSARAG
+Guidelines, FEMA US&R Field Operations Guide) into a simplified protocol for
+volunteers without formal USAR training, and ties the sector-naming
+convention directly to the logger's `sector` field — including why that
+naming convention has to be agreed in advance once more than one hub is
+linked (see `docs/arquitectura-red.md`). A condensed, printable one-page
+version is at
+[`docs/guia-rapida-voluntarios.pdf`](./guia-rapida-voluntarios.pdf). Same
+gating as everything else here: draft for drill use, not validated doctrine.
 
 ## Required before any field use
 
